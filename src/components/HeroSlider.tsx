@@ -3,7 +3,13 @@ import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-const SLIDES = [
+import { Product } from '../types';
+
+interface HeroSliderProps {
+    products?: Product[];
+}
+
+const STATIC_SLIDES = [
     {
         id: 1,
         image: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=1200&q=80',
@@ -30,22 +36,33 @@ const SLIDES = [
     }
 ];
 
-export const HeroSlider: React.FC = () => {
+
+
+export const HeroSlider: React.FC<HeroSliderProps> = ({ products = [] }) => {
     const [current, setCurrent] = useState(0);
+
+    const slides = products.length > 0 ? products.map(p => ({
+        id: p.id,
+        image: p.image,
+        title: p.title,
+        subtitle: `${p.price} ₽`,
+        link: `/product/${p.id}`,
+        color: 'bg-indigo-600' // Default color for products
+    })) : STATIC_SLIDES;
 
     useEffect(() => {
         const timer = setInterval(() => {
-            setCurrent(prev => (prev + 1) % SLIDES.length);
+            setCurrent(prev => (prev + 1) % slides.length);
         }, 5000);
         return () => clearInterval(timer);
-    }, []);
+    }, [slides.length]);
 
-    const next = () => setCurrent(prev => (prev + 1) % SLIDES.length);
-    const prev = () => setCurrent(prev => (prev - 1 + SLIDES.length) % SLIDES.length);
+    const next = () => setCurrent(prev => (prev + 1) % slides.length);
+    const prev = () => setCurrent(prev => (prev - 1 + slides.length) % slides.length);
 
     return (
         <div className="relative w-full h-[300px] md:h-[400px] rounded-2xl overflow-hidden shadow-lg group">
-            {SLIDES.map((slide, index) => (
+            {slides.map((slide, index) => (
                 <div
                     key={slide.id}
                     className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${index === current ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}
@@ -94,7 +111,7 @@ export const HeroSlider: React.FC = () => {
 
             {/* Dots */}
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
-                {SLIDES.map((_, index) => (
+                {slides.map((_, index) => (
                     <button
                         key={index}
                         onClick={() => setCurrent(index)}

@@ -14,6 +14,10 @@ export const Home: React.FC = () => {
     const bestSellers = products.length > 0 ? products.slice(6, 12) : [];
     const newArrivals = products.filter(p => p.isNew).slice(0, 6);
 
+    const featuredProducts = products.length > 0
+        ? [...products].sort(() => 0.5 - Math.random()).slice(0, 5)
+        : [];
+
     return (
         <div className="space-y-12 pb-12 overflow-x-hidden">
 
@@ -22,43 +26,12 @@ export const Home: React.FC = () => {
                 <div className="flex flex-col lg:flex-row gap-6">
                     {/* Left: Main Slider */}
                     <div className="flex-1 w-full">
-                        <HeroSlider />
+                        <HeroSlider products={featuredProducts} />
                     </div>
                 </div>
             </div>
 
-            {/* 2. MINI BANNERS (Quick Actions) */}
-            <div className="container mx-auto px-4">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    {[
-                        { title: 'Скидки до -50%', sub: 'На одежду', color: 'bg-pink-100 dark:bg-pink-900/30 text-pink-700 dark:text-pink-300' },
-                        { title: 'Новинки недели', sub: 'Уже в каталоге', color: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' },
-                        { title: 'Быстрая доставка', sub: 'По Сухуму', color: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' },
-                        { title: 'Премиум бренды', sub: 'Оригиналы', color: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300' },
-                    ].map((b, i) => (
-                        <Link key={i} to="/catalog" className={`${b.color} p-4 rounded-xl flex flex-col justify-center items-start hover:shadow-md transition transform hover:-translate-y-1`}>
-                            <span className="font-bold text-lg leading-tight">{b.title}</span>
-                            <span className="text-xs opacity-80 mt-1">{b.sub}</span>
-                        </Link>
-                    ))}
-                </div>
-            </div>
 
-            {/* 3. STORIES / BRANDS (Oval UI) - Optional visual filler */}
-            <div className="container mx-auto px-4 overflow-x-auto no-scrollbar py-2">
-                <div className="flex gap-4">
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
-                        <div key={i} className="flex flex-col items-center gap-2 shrink-0 cursor-pointer group">
-                            <div className="w-16 h-16 md:w-20 md:h-20 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500 p-[2px] group-hover:scale-105 transition-transform">
-                                <div className="w-full h-full bg-white dark:bg-[#1e1e1e] rounded-full p-1">
-                                    <img src={`https://source.unsplash.com/random/100x100?logo,sig=${i}`} alt="Brand" className="w-full h-full rounded-full object-cover" />
-                                </div>
-                            </div>
-                            <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Бренд {i}</span>
-                        </div>
-                    ))}
-                </div>
-            </div>
 
 
             {/* 4. PRODUCT RAIL: Deals of Day */}

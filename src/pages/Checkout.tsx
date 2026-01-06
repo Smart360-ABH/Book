@@ -58,7 +58,8 @@ export const Checkout: React.FC = () => {
           productId: item.id,
           title: item.title,
           quantity: item.quantity,
-          price: item.price
+          price: item.price,
+          vendorId: item.vendorId // CRITICAL: Required for vendor visibility
         })),
         subtotal,
         deliveryPrice,

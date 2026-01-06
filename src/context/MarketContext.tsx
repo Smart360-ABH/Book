@@ -194,12 +194,19 @@ export const MarketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           }
         }
 
-        // Load vendors (users with role='vendor')
+        // Load vendors (safely via Cloud Function)
         try {
-          const vendorUsers = await back4app.getUsersByRole('vendor');
+          // Use the new safe method that calls 'getPublicVendors' cloud function
+          const vendorUsers = await back4app.getVendors();
           let vResults: any[] = [];
-          if (Array.isArray(vendorUsers)) vResults = vendorUsers;
-          else if (vendorUsers && Array.isArray((vendorUsers as any).results)) vResults = (vendorUsers as any).results;
+
+          if (Array.isArray(vendorUsers)) {
+            // Cloud function returns simple JSON array, or Parse Objects depending on SDK
+            vResults = vendorUsers;
+          } else if (vendorUsers && (vendorUsers as any).result) {
+            // REST API returns { result: [...] }
+            vResults = (vendorUsers as any).result;
+          }
 
           const realVendors = vResults.map((u: any) => {
             // Handle both Parse object and plain JSON responses

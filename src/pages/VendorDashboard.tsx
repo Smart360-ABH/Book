@@ -38,6 +38,9 @@ interface Order {
   customerName?: string;
   email?: string;
   phone?: string;
+  city?: string;
+  address?: string;
+  shippingAddress?: string;
 }
 
 // PII Masking Utilities
@@ -70,6 +73,21 @@ const translateStatus = (status: string) => {
   return map[status] || status;
 };
 
+const CATEGORY_LABELS: Record<string, string> = {
+  clothing: 'Одежда',
+  shoes: 'Обувь',
+  electronics: 'Электроника',
+  home: 'Для дома',
+  kids: 'Детям',
+  beauty: 'Красота',
+  food: 'Продукты',
+  sport: 'Спорт',
+  auto: 'Авто',
+  books: 'Книги',
+  stationery: 'Канцелярия',
+  other: 'Другое'
+};
+
 export const VendorDashboard: React.FC = () => {
   const { user, logout, isLoading: userLoading } = useUser();
   const [activeTab, setActiveTab] = React.useState<TabType>('dashboard');
@@ -82,6 +100,7 @@ export const VendorDashboard: React.FC = () => {
   // New features state
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [sortConfig, setSortConfig] = React.useState({ key: 'title', direction: 'asc' });
+  const [selectedCategory, setSelectedCategory] = React.useState<string>('all');
 
   // Orders State
   const [vendorOrders, setVendorOrders] = React.useState<Order[]>([]);
@@ -113,6 +132,24 @@ export const VendorDashboard: React.FC = () => {
 
       await back4app.updateOrder(order.objectId, { status: newStatus });
       setVendorOrders(prev => prev.map(o => o.objectId === order.objectId ? { ...o, status: newStatus } : o));
+
+      // CRITICAL: Call Cloud Function for stock deduction when completing order
+      if ((oldStatus === 'pending' || oldStatus === 'processing' || oldStatus === 'confirmed') &&
+        (newStatus === 'completed' || newStatus === 'shipped')) {
+        try {
+          console.log(`[VendorDashboard] Calling deductStockByOrder for order ${order.objectId}`);
+          const result = await back4app.deductStockByOrder(order.objectId);
+          console.log('[VendorDashboard] Stock deduction result:', result);
+
+          if (result && !result.success) {
+            console.warn('[VendorDashboard] Stock already deducted (idempotent):', result.message);
+          }
+        } catch (cloudErr) {
+          console.error('[VendorDashboard] Cloud Function error:', cloudErr);
+          // Don't fail the entire operation if Cloud Function fails
+          // The local stock update below will still happen
+        }
+      }
 
       for (const [pid, adj] of Object.entries(updates)) {
         const product = vendorProducts.find(p => p.objectId === pid);
@@ -161,9 +198,27 @@ export const VendorDashboard: React.FC = () => {
     }
   };
 
-  // Sorting Logic
+  const handleDeleteOrder = async (orderId: string) => {
+    if (!confirm('Вы уверены, что хотите удалить этот заказ? Это действие необратимо.')) return;
+    try {
+      await back4app.deleteOrder(orderId);
+      setVendorOrders(prev => prev.filter(o => o.objectId !== orderId));
+      alert('Заказ удален');
+    } catch (err) {
+      console.error(err);
+      alert('Ошибка при удалении заказа');
+    }
+  };
+
+  // Sorting and Filtering Logic
   const sortedProducts = React.useMemo(() => {
     let sortable = [...vendorProducts];
+
+    // Filter by Category
+    if (selectedCategory !== 'all') {
+      sortable = sortable.filter(p => p.category === selectedCategory);
+    }
+
     if (sortConfig.key) {
       sortable.sort((a: any, b: any) => {
         if (a[sortConfig.key] < b[sortConfig.key]) return sortConfig.direction === 'asc' ? -1 : 1;
@@ -172,7 +227,7 @@ export const VendorDashboard: React.FC = () => {
       });
     }
     return sortable;
-  }, [vendorProducts, sortConfig]);
+  }, [vendorProducts, sortConfig, selectedCategory]);
 
   const toggleSelection = (id: string) => {
     const newSet = new Set(selectedIds);
@@ -307,7 +362,10 @@ export const VendorDashboard: React.FC = () => {
             createdAt: o.createdAt,
             customerName: o.customerName,
             email: o.email,
-            phone: o.phone
+            phone: o.phone,
+            city: o.city,
+            address: o.address,
+            shippingAddress: o.shippingAddress
           }));
 
           setVendorOrders(mappedOrders);
@@ -473,6 +531,20 @@ export const VendorDashboard: React.FC = () => {
                     </button>
                   </div>
 
+                  {/* Category Filter */}
+                  <div className="mr-4">
+                    <select
+                      value={selectedCategory}
+                      onChange={(e) => setSelectedCategory(e.target.value)}
+                      className="px-3 py-2 text-sm border rounded bg-white dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="all">Все категории</option>
+                      {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+                        <option key={key} value={key}>{label}</option>
+                      ))}
+                    </select>
+                  </div>
+
                   <button
                     onClick={() => setShowAdd(true)}
                     className="px-3 py-2 bg-indigo-600 text-white rounded flex items-center gap-2"
@@ -523,7 +595,12 @@ export const VendorDashboard: React.FC = () => {
                         </div>
                         <div>
                           <div className="font-bold">{p.title}</div>
-                          <div className="text-sm text-gray-500">{p.category} • {p.price} ₽</div>
+                          <div className="text-sm text-gray-500">
+                            <span className="inline-block px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-xs mr-2">
+                              {CATEGORY_LABELS[p.category || 'other'] || p.category}
+                            </span>
+                            {p.price} ₽
+                          </div>
                           <div className="mt-1">
                             {p.status === 'pending' ? (
                               <span className="px-2 py-0.5 text-xs rounded bg-yellow-100 text-yellow-800">На проверке</span>
@@ -697,23 +774,34 @@ export const VendorDashboard: React.FC = () => {
                             <option value="cancelled">Отменен</option>
                             <option value="returned">Возврат</option>
                           </select>
+                          <button
+                            onClick={() => handleDeleteOrder(order.objectId)}
+                            className="text-xs text-red-500 hover:text-red-700 underline pt-1"
+                          >
+                            Удалить
+                          </button>
                         </div>
                       </div>
 
-                      {/* PII SECTION: MASKED DATA */}
+                      {/* ORDER DETAILS: VISIBLE TO VENDOR */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm bg-slate-50 dark:bg-slate-900 p-3 rounded mb-3">
                         <div>
                           <div className="text-gray-400 text-xs uppercase mb-1">Покупатель</div>
-                          <div className="font-medium flex items-center gap-2">
+                          <div className="font-medium flex items-center gap-2 mb-1">
                             <div className="w-2 h-2 rounded-full bg-slate-400"></div>
-                            {maskName(order.customerName)}
+                            {order.customerName || 'Без имени'}
+                          </div>
+                          <div className="text-gray-600">
+                            {order.city && <span className="block">г. {order.city}</span>}
+                            {order.address && <span className="block">{order.address}</span>}
+                            {!order.city && !order.address && order.shippingAddress && <span className="block">{order.shippingAddress}</span>}
                           </div>
                         </div>
                         <div>
-                          <div className="text-gray-400 text-xs uppercase mb-1">Контакты (Скрыто)</div>
-                          <div className="font-mono text-xs text-gray-600">
-                            {maskEmail(order.email)} <br />
-                            {maskPhone(order.phone)}
+                          <div className="text-gray-400 text-xs uppercase mb-1">Контакты</div>
+                          <div className="font-mono text-sm text-gray-800 dark:text-gray-200">
+                            {order.phone && <div className="font-bold mb-1">{order.phone}</div>}
+                            {order.email && <div>{order.email}</div>}
                           </div>
                         </div>
                       </div>
@@ -797,10 +885,11 @@ export const VendorDashboard: React.FC = () => {
                           </td>
                           <td className="px-4 py-3">
                             <span className={`px-2 py-1 rounded text-xs font-bold 
-                             ${row.type === 'Возврат' ? 'text-red-600 bg-red-100' :
-                                row.type === 'Отмена' ? 'text-gray-500 bg-gray-100' : 'text-green-600 bg-green-100'}`}>
+                              ${row.type === 'Возврат' ? 'text-red-600 bg-red-100' :
+                                (row.order.status === 'completed' ? 'text-green-600 bg-green-100' : 'text-blue-600 bg-blue-100')}`}>
                               {row.type}
                             </span>
+
                           </td>
                           <td className="px-4 py-3 font-mono">{row.stockChange}</td>
                           <td className="px-4 py-3">
@@ -818,7 +907,7 @@ export const VendorDashboard: React.FC = () => {
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            {order.status === 'completed' && row.type !== 'Возврат' && (
+                            {row.order.status === 'completed' && row.type !== 'Возврат' && (
                               <button
                                 onClick={() => handleItemReturn(row.order, row.idx)}
                                 className="text-xs text-red-600 hover:underline border border-red-200 px-2 py-1 rounded hover:bg-red-50"
@@ -969,8 +1058,8 @@ export const VendorDashboard: React.FC = () => {
             </div>
           )}
         </main>
-      </div>
-    </div>
+      </div >
+    </div >
   );
 };
 

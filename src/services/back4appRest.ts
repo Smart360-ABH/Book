@@ -403,13 +403,11 @@ export async function createVendor(data: {
 }
 
 export async function getVendors() {
+  // Use Cloud Function for safe public access
   if (USE_PARSE_SDK_IN_BROWSER) {
-    const Vendor = Parse.Object.extend('Vendor');
-    const query = new Parse.Query(Vendor);
-    query.descending('createdAt');
-    return query.find();
+    return Parse.Cloud.run('getPublicVendors');
   }
-  return parseRequest('/classes/Vendor');
+  return parseRequest('/functions/getPublicVendors', 'POST', {});
 }
 
 export async function getVendorById(vendorId: string) {
@@ -455,7 +453,8 @@ export async function createOrder(data: {
   const shippingAddress = data.shippingAddress || `${data.city}, ${data.address} ` || data.address || '';
 
   // Collect vendorIds for ACL and query indexing
-  const vendorIds = Array.from(new Set(data.items.map((i: any) => i.vendorId).filter(Boolean)));
+  const rawVendorIds = data.items.map((i: any) => i.vendorId).filter(Boolean);
+  const vendorIds = Array.from(new Set(rawVendorIds));
 
   const orderData = {
     userId: data.userId,
@@ -503,19 +502,62 @@ export async function createOrder(data: {
     await order.save();
     return order;
   }
-  return parseRequest('/classes/Order', 'POST', orderData);
+
+  // REST Fallback with ACL
+  const aclObj: any = {
+    "*": { "read": false }, // Private by default
+    [data.userId]: { "read": true, "write": true } // Buyer access
+  };
+
+  if (Array.isArray(vendorIds)) {
+    vendorIds.forEach((vid: string) => {
+      aclObj[vid] = { "read": true, "write": true }; // Vendor access
+    });
+  }
+
+  return parseRequest('/classes/Order', 'POST', { ...orderData, ACL: aclObj });
 }
 
 export async function getOrdersByUser(userId: string) {
   if (USE_PARSE_SDK_IN_BROWSER) {
     const Order = Parse.Object.extend('Order');
+
+    // Query by Pointer (Redundant safety)
+    const userPointer = new Parse.User();
+    userPointer.id = userId;
+    const q1 = new Parse.Query(Order);
+    q1.equalTo('buyer', userPointer);
+
+    // Query by String (Legacy compatibility)
+    const q2 = new Parse.Query(Order);
+    q2.equalTo('userId', userId);
+
+    const mainQuery = Parse.Query.or(q1, q2);
+    mainQuery.descending('createdAt');
+    return mainQuery.find();
+  }
+
+  // REST Fallback (Simple OR not easily done in one URL param usually, filtering by buyer pointer is best)
+  // We'll stick to 'buyer' pointer for REST if possible, or simple userId
+  const where = {
+    "$or": [
+      { "userId": userId },
+      { "buyer": { "__type": "Pointer", "className": "_User", "objectId": userId } }
+    ]
+  };
+  return parseRequest(`/classes/Order?where=${encodeURIComponent(JSON.stringify(where))}&order=-createdAt`);
+}
+
+export async function getOrdersForVendor(vendorId: string) {
+  if (USE_PARSE_SDK_IN_BROWSER) {
+    const Order = Parse.Object.extend('Order');
     const query = new Parse.Query(Order);
-    query.equalTo('userId', userId);
+    query.equalTo('vendorIds', vendorId);
     query.descending('createdAt');
     return query.find();
   }
-  const where = { userId };
-  return parseRequest(`/classes/Order?where=${encodeURIComponent(JSON.stringify(where))}`);
+  const where = { vendorIds: vendorId };
+  return parseRequest(`/classes/Order?where=${encodeURIComponent(JSON.stringify(where))}&order=-createdAt`);
 }
 
 export async function getOrderById(orderId: string) {
@@ -766,6 +808,22 @@ export async function getMessages(conversationId: string) {
     console.warn('[getMessages] Failed:', err);
     throw err;
   }
+}
+
+// ============ CLOUD FUNCTIONS ============
+
+export async function deductStockByOrder(orderId: string) {
+  if (USE_PARSE_SDK_IN_BROWSER) {
+    return Parse.Cloud.run('deductStockByOrder', { orderId });
+  }
+  return parseRequest('/functions/deductStockByOrder', 'POST', { orderId });
+}
+
+export async function fixOrderACLs() {
+  if (USE_PARSE_SDK_IN_BROWSER) {
+    return Parse.Cloud.run('fixOrderACLs');
+  }
+  return parseRequest('/functions/fixOrderACLs', 'POST', {});
 }
 
 export default {

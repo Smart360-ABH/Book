@@ -71,7 +71,7 @@ export const Header: React.FC = () => {
 
                     {/* Catalog Button */}
                     <Link
-                        to="/categories"
+                        to="/catalog"
                         className="hidden md:flex items-center gap-2 px-5 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg backdrop-blur-sm transition font-semibold shrink-0"
                     >
                         <Menu className="w-5 h-5" />

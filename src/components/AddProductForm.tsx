@@ -13,7 +13,7 @@ export const AddProductForm: React.FC<{
   const [formData, setFormData] = useState({
     title: initialData?.title || '',
     author: initialData?.author || '',
-    category: initialData?.category || 'books',
+    category: initialData?.category || 'clothing',
     price: initialData?.price?.toString() || '',
     cost_price: initialData?.cost_price?.toString() || '',
     retail_price: initialData?.retail_price?.toString() || initialData?.price?.toString() || '',
@@ -98,7 +98,7 @@ export const AddProductForm: React.FC<{
         // For new products, we still want the image if uploaded, or it will be undefined
         result = await back4app.createProduct(productPayload);
         setMessage({ type: 'success', text: 'Товар успешно добавлен!' });
-        setFormData({ title: '', author: '', category: 'books', price: '', cost_price: '', retail_price: '', description: '', stock: '' });
+        setFormData({ title: '', author: '', category: 'clothing', price: '', cost_price: '', retail_price: '', description: '', stock: '' });
         setFile(null);
         if (previewUrl) {
           try { URL.revokeObjectURL(previewUrl); } catch { }
@@ -140,9 +140,17 @@ export const AddProductForm: React.FC<{
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Категория *</label>
             <select name="category" value={formData.category} onChange={handleChange} className="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-slate-100">
+              <option value="clothing">Одежда</option>
+              <option value="shoes">Обувь</option>
+              <option value="electronics">Электроника</option>
+              <option value="home">Для дома</option>
+              <option value="kids">Детям</option>
+              <option value="beauty">Красота</option>
+              <option value="food">Продукты</option>
+              <option value="sport">Спорт</option>
+              <option value="auto">Авто</option>
               <option value="books">Книги</option>
               <option value="stationery">Канцелярия</option>
-              <option value="electronics">Электроника</option>
               <option value="other">Другое</option>
             </select>
           </div>

@@ -11,7 +11,7 @@ export const BuyerOrders: React.FC = () => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (user?.id) {
+        if (user?.objectId) {
             loadOrders();
         }
     }, [user]);
@@ -19,10 +19,15 @@ export const BuyerOrders: React.FC = () => {
     const loadOrders = async () => {
         setLoading(true);
         try {
-            const data = await back4app.getOrdersByUser(user?.id || '');
+            console.log('[BuyerOrders] Loading orders for user:', user?.objectId, user?.username);
+            const data = await back4app.getOrdersByUser(user?.objectId || '');
+            console.log('[BuyerOrders] Raw data received:', data);
+
             let results: any[] = [];
             if (Array.isArray(data)) results = data;
             else if (data && Array.isArray((data as any).results)) results = (data as any).results;
+
+            console.log('[BuyerOrders] Parsed results:', results.length, 'orders');
 
             // Map to Order interface
             const mapped: Order[] = results.map((o: any) => ({
@@ -39,9 +44,11 @@ export const BuyerOrders: React.FC = () => {
                 address: o.address || '',
                 paymentMethod: o.paymentMethod || 'cash'
             }));
+
+            console.log('[BuyerOrders] Mapped orders:', mapped);
             setOrders(mapped);
         } catch (err) {
-            console.error(err);
+            console.error('[BuyerOrders] Error loading orders:', err);
         } finally {
             setLoading(false);
         }
